@@ -2,7 +2,7 @@
 :toc-title:
 
 
-_This article has been excerpted from issue #3, as it was evident that the list of column groups was ._
+_This article has been excerpted from link:../issues/3[#3] to preserve the information and keep the issue thread short._
 
 Many columns in TXT files are closely related to each other and often used together. When decompiling a TXT file to TOML, grouping these columns into a single key would improve readability and reduce both the number of lines and the overall file size. These columns shall be grouped when decompiling to TOML, and un-grouped when compiled back to TXT.
 
