@@ -1,0 +1,223 @@
+:toc: macro
+:toc-title:
+
+
+_This article has been excerpted from issue #3, as it was evident that the list of column groups was ._
+
+Many columns in TXT files are closely related to each other and often used together. When decompiling a TXT file to TOML, grouping these columns into a single key would improve readability and reduce both the number of lines and the overall file size. These columns shall be grouped when decompiling to TOML, and un-grouped when compiled back to TXT.
+
+Each column group has a unique *group alias*. When a `D2TXT` is decompiled, columns that belong to a column group are not directly written to the TOML file. Instead, their values are combined into a single line, using the group alias (which does not overlap with existing keys in the TXT file) as the key.
+
+[%collapsible]
+.Table of Contents
+====
+toc::[]
+====
+
+== Which columns should be grouped?
+Columns should be grouped if they are closely related or are often paired together. Some candidates are:
+
+* Level scaling values (skill damage, elemental length)
+* Min / max values
+* Server / client function pairs{blank}footnote:srv-clt-pairs[Debatable. These values are frequently mixed and matched to achieve skill and missile effects, and pairing them may provide little semantic gain.]
+* Stat names and amounts
+* Parameters and comments
+* Difficulty-based values (Normal / Nightmare / Hell)
+
+A formula column should not be grouped with an accompanying comment column (e.g. `calc1` and `calc1 desc`). Formulas and comments are often very long and consume lots of horizontal space; combining them into a single key-value line would hurt readability.
+
+A column group must have 2 or more columns.
+
+For individual rows, cells belonging to a group must be joined only if two or more cells in the same group are not empty. If only one cell in a group has a value, the grouping syntax would only add extra overhead. Hence, such values are directly written using the (escaped) column name as the key.
+
+== Group Aliases
+Group aliases should be short (<= 40 chars recommended) to make the key-value line readable. Group aliases start with two minus signs (`--`) to make them visually distinct from ordinary column names. (The minus sign is one of the two non-alphanumeric characters https://github.com/toml-lang/toml#keys[allowed in a bare TOML key], the other being the underscore (`_`))
+
+The alias should also provide some hint as to how each individual values are ordered inside the combined string.
+
+====
+Example: The following syntax
+
+```toml
+--MaxDam0-5 = [5, 5, 6, 7, 8, 9]
+```
+
+is is equivalent to
+
+```toml
+MaxDam = 5
+MaxLevDam1 = 5
+MaxLevDam2 = 6
+MaxLevDam3 = 7
+MaxLevDam4 = 8
+MaxLevDam5 = 9
+```
+====
+
+* Bad example (too long): `MaxDam / MaxLevDam1 / MaxLevDam2 / MaxLevDam3 / MaxLevDam4 / MaxLevDam5`
+
+Group aliases must be unique and different from ordinary column names. This prevents a group alias from being accidentally interpreted as an ordinary column name, or vice versa.
+
+== Grouping Syntax
+Grouped values are stored in https://github.com/toml-lang/toml#user-content-array[TOML arrays] (`[]`).
+
+Due to limitations of the TOML v0.5.0 format, all columns in a group must have the same type.footnote:toml-hetero-array[The TOML format has been recently changed to https://github.com/toml-lang/toml/issues/665[allow heterogeneous arrays], but this is not included in the https://github.com/toml-lang/toml/blob/master/versions/en/toml-v0.5.0.md#array[v0.5.0 spec].], e.g. all integers or strings. This poses a problem when a group contains both integers and empty values. In this case, the grouping will fail, and the values are written as-is:
+
+```toml
+MaxDam = 5
+# MaxLevDam1 and MaxLevDam2 were empty, causing the grouping to fail.
+MaxLevDam3 = 7
+MaxLevDam4 = 8
+MaxLevDam5 = 9
+```
+
+=== Trailing Empty Values🧪
+Trailing empty values can be safely omitted:
+
+```toml
+# MaxLevDam3, MaxLevDam4, MaxLevDam5 are missing, but grouping succeeds
+--MaxDam0-5 = [5, 6, 7]
+# This is equivalent to...
+MaxDam = 5
+MaxLevDam1 = 6
+MaxLevDam2 = 7
+```
+
+== The `column_groups` Table
+This table contains the column groups used in the current TOML document. Each key is the alias of a column group, and each value is an array of column names in that group. This allows the TOML-to-TXT converter determine how to expand column groups.
+
+== Key order in row sections
+Key-value pairs in row tables (`\[[rows]]`) can be ordered in any way. Nevertheless, maintaining a consistent key order matching the order of columns helps users understand the structure of the source TXT file. This also applies to grouped keys and values.
+
+D2TXT writes each grouped key/value line in place of the first column name in the group. For example, `--MaxDam0-5 = [1, 3, 3, 3, 3, 3]` is put in the place of where `MaxDam = 1` should be.
+
+== List of Column Groups
+Note: Diablo II treats all column names as case-insensitive. While Python's dict keys, TOML keys, and D2TXT column names are case sensitive, this is merely a feature of the languages themselves and is unrelated to how the game actually works.
+
+=== Armor.txt, Misc.txt, Weapons.txt
+* Stat names and amounts
+** *--StatAndCalc1* = stat1, calc1
+*** Same for stat2-3
+* Min / max values
+** *--MinMaxDam* = mindam, maxdam
+** *--2HandMinMaxDam* = 2handmindam, 2handmaxdam
+** *--MinMaxMisDam* = minmisdam, maxmisdam
+** *--MinMaxStack* = minstack, maxstack
+** *--AkaraMinMax* = AkaraMin, AkaraMax
+** *--AkaraMagicMinMax* = AkaraMagicMin, AkaraMagicMax
+*** Same for Alkor, Asheara, Cain, Charsi, Drehya, Drognan, Elzix, Fara, Gheed, Halbu, Hralti, Jamella, Larzuk, Lysander, Malah, Ormus
+* Others
+** *--NormUberUltraCode* = normcode, ubercode, ultracode
+** *--wClass1And2Handed* = wclass, 2handedwclass
+** *--InvWidthAndHeight* = invwidth, invheight
+** *--NightmareAndHell Upgrade* = NightmareUpgrade, HellUpgrade
+
+=== AutoMagic.txt, MagicPrefix.txt, MagicSuffix.txt
+* Min / max values
+** *--Mod1MinMax* = mod1min, mod1max
+*** Same for mod2-3min
+
+=== Missiles.txt
+* Server / client value pairs{blank}footnote:srv-clt-pairs[]
+** *--SrvCltDoFunc* = pSrvDoFunc, pCltDoFunc
+** *--SrvCltHitFunc* = pSrvHitFunc, pCltHitFunc
+** *--SrvCltSubMissile1* = SubMissile1, CltSubMissile1
+*** Same for SubMissile2-3
+** *--SrvCltHitSubMissile1* = HitSubMissile1, CltHitSubMissile1
+*** Same for HitSubMissile2-4
+* Parameters and comments
+** *--ParamAndDesc1* = Param1, *param1 desc
+*** Same for Param2-5
+** *CltParamAndDesc1* = CltParam1, *client param1 desc
+*** Same for CltParam2-5
+** *sHitParAndDesc1* = sHitPar1, *server hit param1 desc
+*** Same for sHitPar2-3
+** *cHitParAndDesc1* = cHitPar1, *client hit param1 desc
+*** Same for cHitPar2-3
+** *dParamAndDesc1* = dParam1, *damage param1 desc
+*** Same for dParam2
+* Level scaling values
+** *--MinDamage0-5* = MinDamage, MinLevDam1, MinLevDam2, MinLevDam3, MinLevDam4, MinLevDam5
+** *--MaxDamage0-5* = MaxDamage, MaxLevDam1, MaxLevDam2, MaxLevDam3, MaxLevDam4, MaxLevDam5
+** *--EMin0-5* = EMin, MinELev1, MinELev2, MinELev3, MinELev4, MinELev5
+** *--EMax0-5* = EMax, MaxELev1, MaxELev2, MaxELev3, MaxELev4, MaxELev5
+** *--ELen0-3* = ELen, ELevLen1, ELevLen2, ELevLen3
+* Others
+** *--RedGreenBlue* = Red, Green, Blue
+
+=== MonStats.txt
+* Min / max values
+** *--MinMax Grp* = MinGrp, MaxGrp
+* Difficulty-based values
+** *--Level-RNH* = Level, Level(N), Level(H)
+*** Same for aidel, aidist
+** *--aip1-RNH* = aip1, aip1(N), aip1(H)
+*** Same for aip2-8
+** *--Drain-RNH* = Drain, Drain(N), Drain(H)
+*** Same for coldeffect, ToBlock, AC, ResDm, ResMa, ResFi, ResLi, ResCo, ResPo, Exp, A1MinD, A1MaxD, A1TH, A2MinD, A2MaxD, A2TH, S1MinD, S1MaxD, S1TH, El1Pct, El1MinD, El1MaxD, El1Dur, El2Pct, El2MinD, El2MaxD, El2Dur, El3Pct, El3MinD, El3MaxD, El3Dur
+** *--MinHP-RNH* = minHP, MinHP(N), MinHP(H)
+** *--MaxHP-RNH* = minHP, MaxHP(N), MaxHP(H)
+*** Note: Columns in these groups are spelled inconsistently.
+
+=== Skills.txt
+* Server / client value pairs{blank}footnote:srv-clt-pairs[]
+** *--SrvCltStFunc* = srvstfunc, cltstfunc
+** *--SrvCltDoFunc* = srvdofunc, cltdofunc
+** *--SrvCltMissile* = srvmissile, cltmissile
+** *--SrvCltMissileA* = srvmissilea, cltmissilea
+** *--SrvCltMissileB* = srvmissileb, cltmissileb
+** *--SrvCltMissileC* = srvmissilec, cltmissilec
+* Stat names and amounts
+** *--AuraStatAndCalc1* = aurastat1, aurastatcalc1
+*** Same for aurastat2-6
+** *--PassiveStatAndCalc1* = passivestat1, passivecalc1
+*** Same for passivestat2-6
+* Events and handlers
+** *--AuraEventAndFunc1* = auraevent1, auraeventfunc1
+*** Same for auraevent2-3
+** *--AuraTgtEventAndFunc* = auratgtevent, auratgteventfunc
+** *--PassiveEventAndFunc* = passiveevent, passiveeventfunc
+* Parameters and comments
+** *--ParamAndDesc1* = Param1, *Param1 Description
+*** Same for Param2-8
+* Level scaling values
+** *--MinDam0-5* = MinDam, MinLevDam1, MinLevDam2, MinLevDam3, MinLevDam4, MinLevDam5
+** *--MaxDam0-5* = MaxDam, MaxLevDam1, MaxLevDam2, MaxLevDam3, MaxLevDam4, MaxLevDam5
+** *--EMin0-5* = EMin, EMinLev1, EMinLev2, EMinLev3, EMinLev4, EMinLev5
+** *--EMax0-5* = EMax, EMaxLev1, EMaxLev2, EMaxLev3, EMaxLev4, EMaxLev5
+** *--ELen0-3* = ELen, ELevLen1, ELevLen2, ELevLen3
+* Others
+** *--CostMultAdd* = cost mult, cost add
+
+=== SkillDesc.txt
+* *--SkillPageRowColumn* = SkillPage, SkillRow, SkillColumn
+
+=== TreasureClassEx.txt
+* *ProbAndItem1* = Prob1, Item1
+** Same for Prob2-10
+
+(More to be added)
+
+== Examples
+====
+```toml
+#Frozen Orb
+[[rows]]
+EType = 'cold'
+EMin0-5 = [80, 20, 24, 28, 29, 30]
+EMax0-5 = [90, 21, 25, 29, 30, 31]
+EDmgSymPerCalc = "(skill('Ice Bolt'.blvl))*par8"
+ELen0-3 = [200, 25, 25, 25]
+
+# Raise Skeleton
+[[rows]]
+AuraStatAndCalc1 = ['damagepercent', '((lvl < 4) ? 0 : ((lvl-3)*par3))']
+AuraStatAndCalc2 = ['tohit', "(lvl+skill('Skeleton Mastery'.lvl))*par4"]
+AuraStatAndCalc3 = ['armorclass', "(lvl+skill('Skeleton Mastery'.lvl))*par5"]
+ParamAndDesc1 = [5, '% chance of shield']
+ParamAndDesc2 = [50, 'hp%/lvl']
+ParamAndDesc3 = [7, 'dmg%/lvl']
+ParamAndDesc4 = [15, 'to hit/lvl']
+ParamAndDesc5 = [15, 'ac/lvl']
+```
+====
